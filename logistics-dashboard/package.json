@@ -1,0 +1,7 @@
+{
+  "name": "truck-drone-control-tower",
+  "version": "2.0.0",
+  "description": "Animated truck + drone delivery dashboard (Leaflet) powered by a classical-AI planner",
+  "scripts": { "test": "node tests/core.test.js && node tests/schedule.test.js" },
+  "license": "MIT"
+}

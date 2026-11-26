@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Truck–Drone Control Tower | Adaptive Online Dispatch</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ===================== TOP BAR ===================== -->
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect x="2" y="15" width="17" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="7" cy="26" r="2.4" fill="currentColor"/><circle cx="15" cy="26" r="2.4" fill="currentColor"/><path d="M19 18h5l4 4v4h-9z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="8" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="20" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 7h6M14 7v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <div><h1 data-site="title">Truck–Drone Control Tower</h1><p data-site="subtitle"></p></div>
+    </div>
+
+    <div class="clockbox" aria-live="off" aria-label="Mission Clock">
+      <span class="clock" id="clock">08:00</span>
+      <span class="clock-sub" id="clockSub">Mission time 00:00</span>
+    </div>
+    <span class="chip" id="statusChip" data-state="ready" aria-live="polite">Ready</span>
+
+    <div class="controls">
+      <button class="btn primary" id="btnPlay" title="Start / pause simulation (Space)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path id="playIcon" d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span id="playLabel">Start mission</span></button>
+      <button class="btn icon" id="btnRestart" title="Restart this mission" aria-label="Restart mission"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="seg" id="speedSeg" role="group" aria-label="Simulation speed">
+        <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="5" class="on">5×</button><button data-speed="10">10×</button><button data-speed="20">20×</button>
+      </div>
+      <label class="switch" title="Keep the camera on the truck"><input type="checkbox" id="follow"><span></span>Follow truck</label>
+      <button class="btn" id="btnReport">Report</button>
+      <button class="btn ghost" id="btnResearch">Research</button>
+    </div>
+  </header>
+
+  <!-- ===================== LEFT PANEL ===================== -->
+  <aside class="panel left" aria-label="Controls and fleet">
+    <section>
+      <h2>Live metrics</h2>
+      <div class="kpis">
+        <div class="kpi"><span>Orders delivered</span><b id="kDelivered">0 / 0</b><i class="bar"><u id="kDeliveredBar"></u></i></div>
+        <div class="kpi"><span>In transit</span><b id="kTransit">0</b><small id="kTransitSub">orders on the move</small></div>
+        <div class="kpi"><span>Truck distance</span><b id="kKm">0.0 km</b><i class="bar"><u id="kKmBar"></u></i></div>
+        <div class="kpi"><span>Drone flights</span><b id="kFlights">0 / 0</b><small id="kFlightsSub">completed sorties</small></div>
+        <div class="kpi"><span>Truck waiting</span><b id="kWait">0.0 min</b><small>idle for drones</small></div>
+        <div class="kpi"><span>Plan cost</span><b id="kCost">0.00</b><small id="kCostSub">truck + drones</small></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Fleet</h2>
+      <div class="fleet">
+        <article class="unit" id="uTruck">
+          <header><span class="dot truck"></span><b>Truck</b><em id="uTruckMode">Idle</em></header>
+          <p id="uTruckText">Waiting at the hub</p>
+          <i class="bar"><u id="uTruckBar"></u></i>
+          <small id="uTruckSub">Route 0%</small>
+        </article>
+        <article class="unit" id="uU1">
+          <header><span class="dot u1"></span><b>Drone U1</b><em id="uU1Mode">Docked</em></header>
+          <p id="uU1Text">Single compartment · 1 customer or delivery + pick-up</p>
+          <i class="bar batt"><u id="uU1Bar"></u></i>
+          <small id="uU1Sub">Battery 100%</small>
+        </article>
+        <article class="unit" id="uU2">
+          <header><span class="dot u2"></span><b>Drone U2</b><em id="uU2Mode">Docked</em></header>
+          <p id="uU2Text">Multi compartment · up to 4 deliveries per trip</p>
+          <i class="bar batt"><u id="uU2Bar"></u></i>
+          <small id="uU2Sub">Battery 100%</small>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <h2>New order <small>click the map or use the buttons</small></h2>
+      <div class="form">
+        <label>Type
+          <select id="orderType"><option value="D">Delivery</option><option value="P">Pick-up</option><option value="DP">Delivery + pick-up</option></select>
+        </label>
+        <label>Weight (kg)
+          <input type="number" id="orderWeight" min="0.2" max="3" step="0.1" value="1.2">
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnRandom">Add random order</button>
+        <button class="btn" id="btnBurst">Add 5 at once</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Mission settings</h2>
+      <div class="form">
+        <label>Customers <output id="nVal">24</output>
+          <input type="range" id="nRange" min="10" max="50" step="2" value="24">
+        </label>
+        <label>Seed
+          <input type="number" id="seed" min="1" max="999" value="4">
+        </label>
+        <label class="wide">Weather <output id="sevVal">Breezy</output>
+          <input type="range" id="sev" min="0" max="2" step="0.5" value="1">
+        </label>
+        <label class="switch wide"><input type="checkbox" id="buffer"><span></span>AND-OR delay buffer</label>
+      </div>
+      <button class="btn primary wide" id="btnGenerate">Generate new mission</button>
+    </section>
+  </aside>
+
+  <!-- ===================== MAP ===================== -->
+  <main class="stage">
+    <div id="map" role="application" aria-label="Delivery map"></div>
+
+    <div class="hud tl">
+      <div class="seg small" id="baseSeg" role="group" aria-label="Map style">
+        <button data-base="dark" class="on">Dark</button><button data-base="light">Light</button><button data-base="street">Street</button><button data-base="satellite">Satellite</button>
+      </div>
+      <button class="btn small" id="btnFit" title="Show the whole service area">Fit area</button>
+    </div>
+
+    <div class="hud tr"><div class="weather" id="weatherChip" aria-live="polite"></div></div>
+
+    <div class="legend hud bl">
+      <span><i class="lg truck"></i>Truck route</span>
+      <span><i class="lg u1"></i>U1 flight</span>
+      <span><i class="lg u2"></i>U2 flight</span>
+      <span><i class="lg pin d"></i>Delivery</span>
+      <span><i class="lg pin p"></i>Pick-up</span>
+      <span><i class="lg pin dp"></i>Both</span>
+      <span><i class="lg pin ok"></i>Done</span>
+    </div>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+
+    <div class="start-card" id="startCard">
+      <p class="eyebrow">Mission ready</p>
+      <h2 id="startTitle">24 orders planned</h2>
+      <p id="startText"></p>
+      <button class="btn primary big" id="btnStart2">▶ Start mission</button>
+      <small>Tip: once it is running, click anywhere on the map to place a new order.</small>
+    </div>
+
+    <div class="notiles" id="noTiles">Map tiles need an internet connection. Showing the offline schematic grid.</div>
+  </main>
+
+  <!-- ===================== RIGHT PANEL ===================== -->
+  <aside class="panel right" aria-label="Activity">
+    <div class="tabs" role="tablist">
+      <button role="tab" class="on" data-tab="feed">Live feed <i id="feedCount">0</i></button>
+      <button role="tab" data-tab="orders">Orders <i id="orderCount">0</i></button>
+      <button role="tab" data-tab="replan">Re-plan <i id="replanCount">0</i></button>
+    </div>
+    <div class="tabpane on" id="tab-feed"><ol class="feed" id="feed"></ol></div>
+    <div class="tabpane" id="tab-orders">
+      <div class="tablewrap"><table class="orders"><thead><tr><th>#</th><th>Type</th><th>Agent</th><th>Status</th><th>ETA</th><th>Done</th></tr></thead><tbody id="ordersBody"></tbody></table></div>
+    </div>
+    <div class="tabpane" id="tab-replan">
+      <div id="replanEmpty" class="empty">Add an order while the truck is moving. The pipeline re-plans only what is still ahead of the truck, and the decision is explained here.</div>
+      <div id="replanLatest"></div>
+      <ol class="history" id="replanHistory"></ol>
+    </div>
+  </aside>
+</div>
+
+<!-- ===================== MISSION REPORT ===================== -->
+<div class="modal" id="reportModal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
+    <button class="x" data-close aria-label="Close">×</button>
+    <header class="rhead"><p class="eyebrow" id="reportKicker">Mission complete</p><h2 id="reportTitle">Delivery outcomes</h2><p id="reportSub"></p></header>
+    <div class="rkpis" id="reportKpis"></div>
+    <h3>Mission timeline</h3>
+    <div class="gantt" id="gantt"></div>
+    <h3>Routes completed</h3>
+    <div class="tablewrap"><table class="plain" id="routesTable"></table></div>
+    <h3>Order outcomes</h3>
+    <div class="tablewrap tall"><table class="plain" id="outcomeTable"></table></div>
+    <div id="replanReport"></div>
+    <h3>Delay buffer analysis</h3>
+    <div id="bufferReport" class="bufbox"><span class="muted">Calculating…</span></div>
+    <footer class="rfoot">
+      <button class="btn" id="btnCsv">Download CSV</button>
+      <button class="btn" id="btnAgain">Run again</button>
+      <button class="btn primary" data-close>Close</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ===================== RESEARCH RESULTS ===================== -->
+<div class="modal" id="researchModal" hidden>
+  <div class="sheet narrow" role="dialog" aria-modal="true" aria-labelledby="researchTitle">
+    <button class="x" data-close aria-label="Close">×</button>
+    <header class="rhead"><p class="eyebrow">Phase I experiments</p><h2 id="researchTitle">Research results</h2></header>
+    <h3>Infeasible assignment attempts</h3>
+    <div class="tablewrap"><table class="plain" id="resInfeasible"></table></div>
+    <h3>Reaction time to a new order</h3>
+    <div class="tablewrap"><table class="plain" id="resReaction"></table></div>
+    <h3>Waiting time over 100 drone trips</h3>
+    <div class="tablewrap"><table class="plain" id="resWaiting"></table></div>
+    <h3>Measured live in this browser</h3>
+    <div class="row"><button class="btn primary" id="btnBench">Run the benchmark</button><span class="muted" id="benchStatus"></span></div>
+    <div class="tablewrap"><table class="plain" id="benchTable" hidden></table></div>
+    <p class="muted small" id="benchNote" hidden>The live benchmark uses this dashboard's engine, so its figures differ from the tables above; the direction is the same.</p>
+  </div>
+</div>
+
+<footer class="credit" id="credit"></footer>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/schedule.js"></script>
+<script src="js/mapview.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
